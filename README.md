@@ -1,10 +1,23 @@
 # MyBookShelf
 
 [![CI](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/ci.yml)
+[![CD](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml)
 
 A small ASP.NET Core application that presents my home book shelf: the books I own, a web page to
 browse and add them, a documented REST API and a disposable PostgreSQL database that seeds itself
 from scratch on every start.
+
+## Live environment
+
+| What | Address |
+|---|---|
+| Application | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io |
+| MyShelf | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/myshelf |
+| Swagger UI | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/swagger |
+
+The app and its PostgreSQL run as two containers of one Azure Container App in Poland Central. The
+environment scales to zero, so the first request after idle takes a few seconds and the shelf starts
+again from the nine seed books.
 
 ## What it does
 
@@ -26,7 +39,7 @@ from scratch on every start.
 | Data | PostgreSQL 16, EF Core 8, Npgsql |
 | API | ASP.NET Core controllers, Swashbuckle (OpenAPI) |
 | Tests | xUnit |
-| CI | GitHub Actions |
+| CI/CD | GitHub Actions, Docker Hub, Azure OIDC |
 | Runtime | Docker, Docker Compose |
 
 ## Quick start
@@ -93,6 +106,32 @@ curl -X POST http://localhost:8080/api/books \
 
 `isbn` is optional. When given, it must be a valid ISBN-10 or ISBN-13; hyphens and spaces are
 removed before it is stored.
+
+## Azure setup
+
+No infrastructure as code. The environment was configured by hand with the Azure CLI:
+
+| Resource | Name | Notes |
+|---|---|---|
+| Resource group | `rg-mybookshelf-dev` | Poland Central, next to the shared Container Apps environment in `rg-global` |
+| Container App | `ca-mybookshelf-dev` | containers `web` and `db` (PostgreSQL 16 sidecar), external ingress on port 8080, 0 to 1 replica, probes on `/health` and `/health/ready` |
+| Key Vault | `kv-bookshelf-dev-4811` | secrets `postgres-password` and `db-connection-string`, RBAC authorization |
+| Managed identity | `id-bookshelf-dev` | user-assigned, role Key Vault Secrets User on the vault; the Container App reads both secrets through it |
+
+Every push to `main` deploys automatically. The `CD` workflow (`.github/workflows/cd.yml`) runs the
+CI workflow, builds the image, pushes it to Docker Hub tagged with the first 12 characters of the
+commit SHA and `latest`, and then calls `.github/workflows/deploy.yml`. That workflow logs in to
+Azure with OIDC (no Azure credentials are stored in GitHub), updates the `web` container to the new
+tag, waits for the new revision to become ready and smoke tests `/health/ready` and `/api/books`.
+The `Deploy` workflow can also be started by hand with an existing image tag.
+
+| Kind | Name | Used for |
+|---|---|---|
+| Secret | `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` | pushing the image to Docker Hub |
+| Variable | `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | OIDC login of the app registration `gh-mysimpleapp-deploy` |
+
+The app registration has a federated credential for `main` in this repository and the Contributor
+role on `rg-mybookshelf-dev`.
 
 ## Notes
 

@@ -1,0 +1,92 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        description: "Docker image tag to deploy, usually the first 12 characters of the commit SHA."
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Docker image tag that already exists on Docker Hub."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  APP_NAME: ca-mybookshelf-dev
+  RESOURCE_GROUP: rg-mybookshelf-dev
+  IMAGE: blazejs/mybookshelf_ui
+
+jobs:
+  deploy:
+    name: Update container app
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Log in to Azure with OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Update the web container image
+        run: |
+          set -euo pipefail
+          az containerapp update \
+            --name "$APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --container-name web \
+            --image "$IMAGE:${{ inputs.image_tag }}"
+
+      - name: Wait for the new revision to be ready
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            latest=$(az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.latestRevisionName" -o tsv)
+            ready=$(az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.latestReadyRevisionName" -o tsv)
+            if [ "$latest" = "$ready" ]; then
+              echo "Revision $latest is ready."
+              exit 0
+            fi
+            echo "Attempt ${attempt}: waiting for revision $latest to become ready (current ready revision: $ready)."
+            sleep 5
+          done
+          echo "The new revision did not become ready within 300 seconds."
+          exit 1
+
+      - name: Smoke test the deployed application
+        run: |
+          set -euo pipefail
+          fqdn=$(az containerapp show --name "$APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.configuration.ingress.fqdn" -o tsv)
+          url="https://$fqdn"
+          echo "Application URL: $url"
+          for attempt in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/health/ready" || true)
+            if [ "$code" = "200" ]; then
+              echo "Application is ready after ${attempt} attempt(s): $url"
+              break
+            fi
+            echo "Attempt ${attempt}: /health/ready returned ${code}, retrying in 5 seconds."
+            sleep 5
+          done
+          if [ "$code" != "200" ]; then
+            echo "Application did not become ready within 300 seconds: $url"
+            exit 1
+          fi
+          books_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/api/books" || true)
+          if [ "$books_code" != "200" ]; then
+            echo "Smoke test failed: /api/books returned $books_code."
+            exit 1
+          fi
+          echo "Smoke test passed: /health/ready and /api/books both returned 200."
