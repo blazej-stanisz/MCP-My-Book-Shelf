@@ -1,0 +1,29 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.sln.docstates
+ReviewQuestions
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+backend.hcl
+crash.log
+override.tf
+
+# secrets and local configuration
+.env
+*.local.json
+
+# local agents files
+.hermes/
+PROJECT_CONTEXT.md
+AGENTS.md
+IDEA.md

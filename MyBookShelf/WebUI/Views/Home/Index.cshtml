@@ -1,0 +1,45 @@
+@{
+    ViewData["Title"] = "Home";
+    var databaseConnected = ViewData["DatabaseConnected"] as bool? ?? false;
+}
+
+<div class="text-center mb-4">
+    <h1 class="display-4">Welcome</h1>
+    <p class="lead">A small web app that keeps the books I own in one place.</p>
+</div>
+
+<p class="db-status" role="status">
+    <span class="status-dot @(databaseConnected ? "status-ok" : "status-fail")" aria-hidden="true"></span>
+    <span>@(databaseConnected ? "Database connected" : "Database disconnected")</span>
+</p>
+
+<h2 class="h4">What this project is</h2>
+<p>
+    This is a demo project, not a commercial product. It presents my home book shelf: a page with
+    the books I own, a REST API over the same data and a database that fills itself with start
+    records whenever it is created from scratch.
+</p>
+
+<h2 class="h4">How it works</h2>
+<ul>
+    <li><strong>App:</strong> an ASP.NET Core MVC web app (.NET 8) with Razor views.</li>
+    <li><strong>Data:</strong> PostgreSQL in a separate container. On start the app creates the
+        schema and seeds the shelf with the start books whenever the database is empty.</li>
+    <li><strong>API:</strong> REST endpoints under <code>/api/books</code> to list, read, add,
+        update and delete books, described by Swagger UI.</li>
+    <li><strong>Containers:</strong> the app and the database run as Docker containers, started
+        together with <code>docker compose</code>.</li>
+    <li><strong>Tests:</strong> unit tests.</li>
+</ul>
+
+<h2 class="h4">What it shows</h2>
+<ul>
+    <li>One data model behind a web page and a documented REST API.</li>
+    <li>A disposable database: lose the container and the shelf comes back on the next start.</li>
+    <li>The same container image runs locally and in the cloud.</li>
+</ul>
+
+<p class="text-muted">
+    The database keeps no volume, so it starts from the same sample books every time it is created.
+    This is a demo with disposable data.
+</p>

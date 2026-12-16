@@ -1,0 +1,28 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: bookshelf
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    # No named volume on purpose: the database is disposable. Every new db container starts
+    # empty and the app seeds the shelf on start-up.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d bookshelf"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  app:
+    build:
+      context: ./WebUI
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: "Host=db;Port=5432;Database=bookshelf;Username=app;Password=${POSTGRES_PASSWORD:-devpassword}"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
