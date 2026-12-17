@@ -4,8 +4,8 @@
 [![CD](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml)
 
 A small ASP.NET Core application that presents my home book shelf: the books I own, a web page to
-browse and add them, a documented REST API and a disposable PostgreSQL database that seeds itself
-from scratch on every start.
+browse and add them, a documented REST API, an MCP server for AI clients and a disposable PostgreSQL
+database that seeds itself from scratch on every start.
 
 ## Live environment
 
@@ -26,6 +26,7 @@ again from the nine seed books.
   opens a form in a modal window
 - REST API over the same data: list, read, create, update, delete
 - Swagger UI with the API documentation
+- MCP server (stdio) with tools to list, read, add, update and delete books over the same API
 - Start books inserted automatically whenever the database is empty
 - Health checks for liveness and readiness
 - Unit tests
@@ -38,6 +39,7 @@ again from the nine seed books.
 | Web app | ASP.NET Core MVC, .NET 8 |
 | Data | PostgreSQL 16, EF Core 8, Npgsql |
 | API | ASP.NET Core controllers, Swashbuckle (OpenAPI) |
+| MCP | ModelContextProtocol 2.4.1 (.NET 8), stdio transport |
 | Tests | xUnit |
 | CI/CD | GitHub Actions, Docker Hub, Azure OIDC |
 | Runtime | Docker, Docker Compose |
@@ -85,7 +87,7 @@ The ISBN of each book points to one Polish edition (publisher and year are liste
 dotnet test MyBookShelf/UnitTests/UnitTests.csproj
 ```
 
-The command runs from the repository root and executes 52 test cases. They need no database and no
+The command runs from the repository root and executes 73 test cases. They need no database and no
 network.
 
 ## API
@@ -106,6 +108,48 @@ curl -X POST http://localhost:8080/api/books \
 
 `isbn` is optional. When given, it must be a valid ISBN-10 or ISBN-13; hyphens and spaces are
 removed before it is stored.
+
+## MCP server
+
+`MyBookShelf/McpServer` is a local MCP server (stdio transport, package `ModelContextProtocol` 2.4.1)
+that lets an AI client work with the shelf. It holds no database credentials: every tool calls the
+REST API under `BOOKSHELF_API_URL` (default: the live Azure address above), so validation and storage
+stay in one place.
+
+| Tool | Arguments | What it does |
+|---|---|---|
+| `list_books` | none | all books as a JSON array |
+| `get_book` | `id` | one book as JSON |
+| `add_book` | `title`, `author`, `category`, optional `isbn` | adds a book and returns the stored book |
+| `update_book` | `id`, `title`, `author`, `category`, optional `isbn` | replaces the fields of a book |
+| `delete_book` | `id` | deletes a book |
+
+`list_books` and `get_book` are marked read-only, `delete_book` destructive, and `update_book` and
+`delete_book` idempotent, so clients can ask for confirmation before changing data. API failures
+(validation errors, a missing book, an unreachable API) come back as tool errors carrying the API
+message.
+
+Run it from a source checkout:
+
+```bash
+dotnet run --project MyBookShelf/McpServer
+```
+
+Client configuration (stdio transport), for example for Claude Desktop or VS Code:
+
+```json
+{
+  "mcpServers": {
+    "mybookshelf": {
+      "command": "dotnet",
+      "args": ["run", "--project", "<path-to-repo>/MyBookShelf/McpServer"]
+    }
+  }
+}
+```
+
+The server logs to stderr because stdout carries the MCP protocol messages. Set `BOOKSHELF_API_URL`
+to `http://localhost:8080` to use the local compose stack instead of Azure.
 
 ## Azure setup
 

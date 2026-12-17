@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\WebUI\WebUI.csproj" />
+    <ProjectReference Include="..\McpServer\McpServer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
