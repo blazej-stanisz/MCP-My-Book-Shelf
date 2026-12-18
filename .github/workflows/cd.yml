@@ -48,6 +48,16 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/mybookshelf_ui:${{ steps.meta.outputs.tag }}
             ${{ secrets.DOCKERHUB_USERNAME }}/mybookshelf_ui:latest
 
+      - name: Build and push MCP image
+        uses: docker/build-push-action@v7
+        with:
+          context: MyBookShelf
+          file: MyBookShelf/McpServer.Http/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/mybookshelf_mcp:${{ steps.meta.outputs.tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/mybookshelf_mcp:latest
+
   deploy:
     name: Deploy
     needs: image

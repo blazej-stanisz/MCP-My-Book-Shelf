@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text.Json;
-using MyBookShelf.McpServer;
-using MyBookShelf.McpServer.Models;
+using MyBookShelf.Mcp;
+using MyBookShelf.Mcp.Models;
 
 namespace MyBookShelf.UnitTests;
 

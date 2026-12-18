@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using MyBookShelf.McpServer;
-using MyBookShelf.McpServer.Tools;
+using MyBookShelf.Mcp;
+using MyBookShelf.Mcp.Tools;
 
 var builder = Host.CreateApplicationBuilder(args);
 

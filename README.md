@@ -4,8 +4,9 @@
 [![CD](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml/badge.svg?branch=main)](https://github.com/blazej-stanisz/MCP-My-Book-Shelf/actions/workflows/cd.yml)
 
 A small ASP.NET Core application that presents my home book shelf: the books I own, a web page to
-browse and add them, a documented REST API, an MCP server for AI clients and a disposable PostgreSQL
-database that seeds itself from scratch on every start.
+browse and add them, a documented REST API, MCP servers for AI clients (a local stdio host and a
+standalone HTTP server) and a disposable PostgreSQL database that seeds itself from scratch on every
+start.
 
 ## Live environment
 
@@ -14,10 +15,12 @@ database that seeds itself from scratch on every start.
 | Application | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io |
 | MyShelf | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/myshelf |
 | Swagger UI | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/swagger |
+| MCP guide | https://ca-mybookshelf-mcp.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io |
+| MCP endpoint | https://ca-mybookshelf-mcp.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/mcp |
 
-The app and its PostgreSQL run as two containers of one Azure Container App in Poland Central. The
-environment scales to zero, so the first request after idle takes a few seconds and the shelf starts
-again from the nine seed books.
+The app and its PostgreSQL run as two containers of one Azure Container App in Poland Central; the
+MCP server is a second Container App in the same environment. Both scale to zero, so the first
+request after idle takes a few seconds and the shelf starts again from the nine seed books.
 
 ## What it does
 
@@ -26,7 +29,8 @@ again from the nine seed books.
   opens a form in a modal window
 - REST API over the same data: list, read, create, update, delete
 - Swagger UI with the API documentation
-- MCP server (stdio) with tools to list, read, add, update and delete books over the same API
+- MCP servers for AI clients: a stdio host for local tools and a standalone Streamable HTTP server
+  with a setup page at `/` and the endpoint at `/mcp`
 - Start books inserted automatically whenever the database is empty
 - Health checks for liveness and readiness
 - Unit tests
@@ -36,10 +40,10 @@ again from the nine seed books.
 
 | Layer | Technology |
 |---|---|
-| Web app | ASP.NET Core MVC, .NET 8 |
+| Web app | ASP.NET Core MVC, .NET 10 |
 | Data | PostgreSQL 16, EF Core 8, Npgsql |
 | API | ASP.NET Core controllers, Swashbuckle (OpenAPI) |
-| MCP | ModelContextProtocol 2.4.1 (.NET 8), stdio transport |
+| MCP | ModelContextProtocol 2.5.0 (.NET 10): stdio host and Streamable HTTP server (ASP.NET Core) |
 | Tests | xUnit |
 | CI/CD | GitHub Actions, Docker Hub, Azure OIDC |
 | Runtime | Docker, Docker Compose |
@@ -57,6 +61,8 @@ docker compose up -d --build
 | Web app | http://localhost:8080 |
 | MyShelf | http://localhost:8080/myshelf |
 | Swagger UI | http://localhost:8080/swagger |
+| MCP guide | http://localhost:8081 |
+| MCP endpoint | http://localhost:8081/mcp |
 | Readiness check | http://localhost:8080/health/ready |
 | PostgreSQL | localhost:5432, database `bookshelf`, user `app` |
 
@@ -109,12 +115,18 @@ curl -X POST http://localhost:8080/api/books \
 `isbn` is optional. When given, it must be a valid ISBN-10 or ISBN-13; hyphens and spaces are
 removed before it is stored.
 
-## MCP server
+## MCP servers
 
-`MyBookShelf/McpServer` is a local MCP server (stdio transport, package `ModelContextProtocol` 2.4.1)
-that lets an AI client work with the shelf. It holds no database credentials: every tool calls the
-REST API under `BOOKSHELF_API_URL` (default: the live Azure address above), so validation and storage
-stay in one place.
+The shelf is exposed to AI clients through the Model Context Protocol (package `ModelContextProtocol`
+2.5.0). The tools live in the small `MyBookShelf/Mcp` class library and are served by two hosts:
+
+| Project | Transport | How it reaches the shelf |
+|---|---|---|
+| `MyBookShelf/McpServer.Http` | Streamable HTTP, stateless, standalone ASP.NET Core app | HTTP calls to the REST API under `BOOKSHELF_API_URL` (default: the live Azure address) |
+| `MyBookShelf/McpServer` | stdio, started by the client | HTTP calls to the REST API under `BOOKSHELF_API_URL` (default: the live Azure address) |
+
+`MyBookShelf/Mcp` holds the API client, the models and `BookTools`. Neither host touches the database
+or holds any credentials, so validation and storage stay in one place: the REST API.
 
 | Tool | Arguments | What it does |
 |---|---|---|
@@ -128,6 +140,29 @@ stay in one place.
 `delete_book` idempotent, so clients can ask for confirmation before changing data. API failures
 (validation errors, a missing book, an unreachable API) come back as tool errors carrying the API
 message.
+
+### HTTP server
+
+`MyBookShelf/McpServer.Http` serves a setup page at `/` (client configuration for Hermes, VS Code,
+Cursor and Claude Code, plus code examples in Python, TypeScript, C# and curl) and the stateless MCP
+endpoint at `POST /mcp`. Requests are JSON-RPC and the answers come in the Streamable HTTP frame
+(`text/event-stream`, `event: message`). The page builds the endpoint address from the current
+request, so it always shows the address the reader is using, and `/health` answers the container
+probe. No authentication, like the REST API.
+
+The local compose stack starts it next to the web app, with `BOOKSHELF_API_URL=http://app:8080`, so on
+the local setup page the API address is the internal compose name:
+
+| What | Address |
+|---|---|
+| MCP guide page | http://localhost:8081 |
+| MCP endpoint | http://localhost:8081/mcp |
+
+The image is built from the `MyBookShelf` context, because the server needs the shared `Mcp` library:
+`docker build --file MyBookShelf/McpServer.Http/Dockerfile MyBookShelf`. From source:
+`dotnet run --project MyBookShelf/McpServer.Http`.
+
+### Stdio host
 
 Run it from a source checkout:
 
@@ -159,15 +194,37 @@ No infrastructure as code. The environment was configured by hand with the Azure
 |---|---|---|
 | Resource group | `rg-mybookshelf-dev` | Poland Central, next to the shared Container Apps environment in `rg-global` |
 | Container App | `ca-mybookshelf-dev` | containers `web` and `db` (PostgreSQL 16 sidecar), external ingress on port 8080, 0 to 1 replica, probes on `/health` and `/health/ready` |
+| Container App | `ca-mybookshelf-mcp` | container `mcp`, image `blazejs/mybookshelf_mcp`, external ingress on port 8080, 0 to 1 replica, probe on `/health`, environment variable `BOOKSHELF_API_URL` pointing at the web app; no secrets and no managed identity |
 | Key Vault | `kv-bookshelf-dev-4811` | secrets `postgres-password` and `db-connection-string`, RBAC authorization |
 | Managed identity | `id-bookshelf-dev` | user-assigned, role Key Vault Secrets User on the vault; the Container App reads both secrets through it |
 
+The MCP Container App is created once, after the `blazejs/mybookshelf_mcp` image exists on Docker
+Hub (the first successful CD run pushes it):
+
+```bash
+az containerapp create \
+  --name ca-mybookshelf-mcp \
+  --resource-group rg-mybookshelf-dev \
+  --environment "$(az containerapp env show --name managedEnvironment-rgmynettestapp2-93c7 --resource-group rg-global --query id -o tsv)" \
+  --image blazejs/mybookshelf_mcp:latest \
+  --container-name mcp \
+  --ingress external \
+  --target-port 8080 \
+  --min-replicas 0 \
+  --max-replicas 1 \
+  --cpu 0.5 \
+  --memory 1Gi \
+  --env-vars BOOKSHELF_API_URL=https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io
+```
+
 Every push to `main` deploys automatically. The `CD` workflow (`.github/workflows/cd.yml`) runs the
-CI workflow, builds the image, pushes it to Docker Hub tagged with the first 12 characters of the
-commit SHA and `latest`, and then calls `.github/workflows/deploy.yml`. That workflow logs in to
-Azure with OIDC (no Azure credentials are stored in GitHub), updates the `web` container to the new
-tag, waits for the new revision to become ready and smoke tests `/health/ready` and `/api/books`.
-The `Deploy` workflow can also be started by hand with an existing image tag.
+CI workflow, builds both images (`mybookshelf_ui` and `mybookshelf_mcp`), pushes them to Docker Hub
+tagged with the first 12 characters of the commit SHA and `latest`, and then calls
+`.github/workflows/deploy.yml`. That workflow logs in to Azure with OIDC (no Azure credentials are
+stored in GitHub), updates the `web` and `mcp` containers to the new tag, waits for both revisions to
+become ready, smoke tests `/health/ready` and `/api/books` on the web app and `/health` plus a
+`tools/list` call on `/mcp` of the MCP server. The `Deploy` workflow can also be started by hand with
+an existing image tag.
 
 | Kind | Name | Used for |
 |---|---|---|
@@ -181,5 +238,6 @@ role on `rg-mybookshelf-dev`.
 
 - The database container has no volume, so data is lost on restart, on a new database container and
   in the cloud when the app scales to zero.
-- The API, Swagger UI and the pages are public. This is a demo with disposable data.
+- The API, Swagger UI, the pages and the MCP endpoint are public and have no authentication. This is
+  a demo with disposable data.
 - The schema is created on startup with `EnsureCreated`, so there are no EF Core migrations yet.

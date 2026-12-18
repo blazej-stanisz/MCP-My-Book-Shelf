@@ -1,4 +1,4 @@
-namespace MyBookShelf.McpServer.Models;
+namespace MyBookShelf.Mcp.Models;
 
 public sealed record Book(
     int Id,

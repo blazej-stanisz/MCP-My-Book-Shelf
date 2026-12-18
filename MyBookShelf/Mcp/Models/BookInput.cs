@@ -1,4 +1,4 @@
-namespace MyBookShelf.McpServer.Models;
+namespace MyBookShelf.Mcp.Models;
 
 /// <summary>
 /// Fields of a book sent to the API when a book is added or updated.

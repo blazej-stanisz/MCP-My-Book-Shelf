@@ -1,0 +1,26 @@
+# The build context is the MyBookShelf solution folder. The image needs only McpServer.Http/ and Mcp/.
+**/.DS_Store
+**/.classpath
+**/.dockerignore
+**/.env
+**/.git
+**/.gitignore
+**/.idea
+**/.project
+**/.settings
+**/.toolstarget
+**/.vs
+**/.vscode
+**/*.*proj.user
+**/bin
+**/Dockerfile*
+**/node_modules
+**/obj
+LICENSE
+README.md
+
+# Not needed by the MCP server image.
+WebUI/
+McpServer/
+UnitTests/
+*.sln

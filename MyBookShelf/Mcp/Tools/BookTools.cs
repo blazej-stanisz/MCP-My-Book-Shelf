@@ -2,13 +2,14 @@ using System.ComponentModel;
 using System.Text.Json;
 using ModelContextProtocol;
 using ModelContextProtocol.Server;
-using MyBookShelf.McpServer.Models;
+using MyBookShelf.Mcp.Models;
 
-namespace MyBookShelf.McpServer.Tools;
+namespace MyBookShelf.Mcp.Tools;
 
 /// <summary>
 /// MCP tools exposed to AI clients. Each tool maps to one operation of the MyBookShelf REST API.
-/// Results are returned as JSON (or a short confirmation) and API failures become tool errors.
+/// The same class is used by the stdio host and by the HTTP server. Results are returned as JSON
+/// (or a short confirmation) and API failures become tool errors.
 /// </summary>
 [McpServerToolType]
 public sealed class BookTools(BookshelfApiClient api)

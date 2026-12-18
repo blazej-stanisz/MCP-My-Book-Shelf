@@ -1,0 +1,242 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "MCP server";
+}
+
+<div class="mb-4">
+    <h1 class="mb-1">MCP server</h1>
+    <p class="lead mb-0">
+        This is the Model Context Protocol server of MyBookShelf. It exposes the book shelf over
+        Streamable HTTP, so an AI client that can reach this site can list, read, add, update and
+        delete books. The server stores nothing itself: every tool calls the MyBookShelf REST API at
+        <code>@Model.ApiUrl</code>, with the same validation as the API.
+    </p>
+</div>
+
+<h2 class="h4">Endpoint</h2>
+<div class="code-block mb-1">
+    <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-endpoint">Copy</button>
+    <pre><code id="mcp-endpoint">@Model.EndpointUrl</code></pre>
+</div>
+<p class="text-muted small mb-4">
+    Transport: Streamable HTTP, stateless. No authentication, the same as the REST API. The app and
+    the API scale to zero, so the first request after a pause can take around 30 seconds.
+</p>
+
+<h2 class="h4">Tools</h2>
+<div class="table-responsive">
+    <table class="table table-striped align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Tool</th>
+                <th scope="col">Arguments</th>
+                <th scope="col">What it does</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><code>list_books</code></td>
+                <td>none</td>
+                <td>Returns every book on the shelf as a JSON array.</td>
+            </tr>
+            <tr>
+                <td><code>get_book</code></td>
+                <td><code>id</code></td>
+                <td>Returns one book by its id as JSON, or a "not found" tool error.</td>
+            </tr>
+            <tr>
+                <td><code>add_book</code></td>
+                <td><code>title</code>, <code>author</code>, <code>category</code>, optional <code>isbn</code></td>
+                <td>Adds a book and returns the stored book, including its new id. A given ISBN must pass the check digit.</td>
+            </tr>
+            <tr>
+                <td><code>update_book</code></td>
+                <td><code>id</code>, <code>title</code>, <code>author</code>, <code>category</code>, optional <code>isbn</code></td>
+                <td>Replaces the fields of an existing book.</td>
+            </tr>
+            <tr>
+                <td><code>delete_book</code></td>
+                <td><code>id</code></td>
+                <td>Deletes a book by its id.</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+<p class="text-muted small mb-4">
+    <code>list_books</code> and <code>get_book</code> are marked read-only, <code>delete_book</code> is
+    marked destructive, and <code>update_book</code> and <code>delete_book</code> are idempotent, so
+    clients can ask for confirmation before changing data. API failures come back as tool errors with
+    the API message.
+</p>
+
+<h2 class="h4">Client configuration</h2>
+<p>
+    Register the endpoint under <code>mybookshelf</code> in your MCP client. Pick the client you use;
+    the snippets below contain the address of this deployment.
+</p>
+
+<h3 class="h5 mt-3">Hermes Agent (<code>config.yaml</code>)</h3>
+<div class="code-block">
+    <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-config-hermes">Copy</button>
+    <pre><code id="mcp-config-hermes">mcp_servers:
+  mybookshelf:
+    url: "@Model.EndpointUrl"</code></pre>
+</div>
+
+<h3 class="h5 mt-3">VS Code (<code>.vscode/mcp.json</code>)</h3>
+<div class="code-block">
+    <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-config-vscode">Copy</button>
+    <pre><code id="mcp-config-vscode">{
+  "servers": {
+    "mybookshelf": {
+      "type": "http",
+      "url": "@Model.EndpointUrl"
+    }
+  }
+}</code></pre>
+</div>
+
+<h3 class="h5 mt-3">Cursor (<code>.cursor/mcp.json</code>)</h3>
+<div class="code-block">
+    <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-config-cursor">Copy</button>
+    <pre><code id="mcp-config-cursor">{
+  "mcpServers": {
+    "mybookshelf": {
+      "url": "@Model.EndpointUrl"
+    }
+  }
+}</code></pre>
+</div>
+
+<h3 class="h5 mt-3">Claude Code (command line)</h3>
+<div class="code-block">
+    <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-config-claude">Copy</button>
+    <pre><code id="mcp-config-claude">claude mcp add --transport http mybookshelf @Model.EndpointUrl</code></pre>
+</div>
+
+<h2 class="h4 mt-4">Calling the endpoint from code</h2>
+<p>
+    The endpoint speaks JSON-RPC over Streamable HTTP, so any MCP client library works. The examples
+    below connect, list the tools and call <code>list_books</code>.
+</p>
+
+<ul class="nav nav-pills mb-3" id="mcp-code-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="mcp-tab-python" data-bs-toggle="pill" data-bs-target="#mcp-pane-python" type="button" role="tab" aria-controls="mcp-pane-python" aria-selected="true">Python</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="mcp-tab-typescript" data-bs-toggle="pill" data-bs-target="#mcp-pane-typescript" type="button" role="tab" aria-controls="mcp-pane-typescript" aria-selected="false">TypeScript</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="mcp-tab-csharp" data-bs-toggle="pill" data-bs-target="#mcp-pane-csharp" type="button" role="tab" aria-controls="mcp-pane-csharp" aria-selected="false">C#</button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="mcp-tab-curl" data-bs-toggle="pill" data-bs-target="#mcp-pane-curl" type="button" role="tab" aria-controls="mcp-pane-curl" aria-selected="false">curl</button>
+    </li>
+</ul>
+
+<div class="tab-content" id="mcp-code-panes">
+    <div class="tab-pane fade show active" id="mcp-pane-python" role="tabpanel" aria-labelledby="mcp-tab-python">
+        <p class="text-muted small">Python 3.11+, official SDK: <code>pip install mcp</code>.</p>
+        <div class="code-block">
+            <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-code-python">Copy</button>
+            <pre><code id="mcp-code-python">import asyncio
+
+from mcp import Client
+
+
+async def main() -&gt; None:
+    async with Client("@Model.EndpointUrl") as client:
+        tools = await client.list_tools()
+        print("Tools:", [tool.name for tool in tools.tools])
+
+        result = await client.call_tool("list_books", {})
+        print(result.content[0].text)
+
+
+asyncio.run(main())</code></pre>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="mcp-pane-typescript" role="tabpanel" aria-labelledby="mcp-tab-typescript">
+        <p class="text-muted small">Node.js 18+, official SDK: <code>npm install @@modelcontextprotocol/sdk</code>.</p>
+        <div class="code-block">
+            <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-code-typescript">Copy</button>
+            <pre><code id="mcp-code-typescript">import { Client } from "@@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const client = new Client({ name: "mybookshelf-demo", version: "1.0.0" });
+await client.connect(new StreamableHTTPClientTransport(new URL("@Model.EndpointUrl")));
+
+const { tools } = await client.listTools();
+console.log("Tools:", tools.map((tool) =&gt; tool.name));
+
+const result = await client.callTool({ name: "list_books", arguments: {} });
+console.log(result.content);
+
+await client.close();</code></pre>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="mcp-pane-csharp" role="tabpanel" aria-labelledby="mcp-tab-csharp">
+        <p class="text-muted small">.NET 10+, official SDK: <code>dotnet add package ModelContextProtocol</code>.</p>
+        <div class="code-block">
+            <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-code-csharp">Copy</button>
+            <pre><code id="mcp-code-csharp">using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+
+var transport = new HttpClientTransport(new HttpClientTransportOptions
+{
+    Endpoint = new Uri("@Model.EndpointUrl"),
+});
+
+await using var client = await McpClient.CreateAsync(transport);
+
+var tools = await client.ListToolsAsync();
+Console.WriteLine("Tools: " + string.Join(", ", tools.Select(tool =&gt; tool.Name)));
+
+var result = await client.CallToolAsync("list_books");
+foreach (var block in result.Content)
+{
+    if (block is TextContentBlock text)
+    {
+        Console.WriteLine(text.Text);
+    }
+}</code></pre>
+        </div>
+    </div>
+
+    <div class="tab-pane fade" id="mcp-pane-curl" role="tabpanel" aria-labelledby="mcp-tab-curl">
+        <p class="text-muted small">
+            No dependencies: raw JSON-RPC over HTTP. The stateless server accepts every call on its
+            own and answers with a Streamable HTTP frame (<code>event: message</code> followed by
+            <code>data: {...}</code>). Use the same shape with <code>tools/call</code> to run a tool.
+        </p>
+        <div class="code-block">
+            <button type="button" class="btn btn-sm btn-outline-light copy-button" data-copy-target="mcp-code-curl">Copy</button>
+            <pre><code id="mcp-code-curl">curl -sS "@Model.EndpointUrl" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'</code></pre>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll(".copy-button").forEach(function (button) {
+            button.addEventListener("click", function () {
+                var target = document.getElementById(button.getAttribute("data-copy-target"));
+                if (!target) {
+                    return;
+                }
+                navigator.clipboard.writeText(target.innerText).then(function () {
+                    var original = button.textContent;
+                    button.textContent = "Copied";
+                    window.setTimeout(function () { button.textContent = original; }, 1500);
+                });
+            });
+        });
+    </script>
+}

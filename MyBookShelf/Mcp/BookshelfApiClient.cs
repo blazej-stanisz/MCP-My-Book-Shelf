@@ -1,19 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using MyBookShelf.McpServer.Models;
+using MyBookShelf.Mcp.Models;
 
-namespace MyBookShelf.McpServer;
-
-/// <summary>
-/// Raised for every API failure that should reach the model as a readable tool error:
-/// validation errors (400), a missing book (404), an unreachable API or a timeout.
-/// </summary>
-public sealed class BookshelfApiException(string message) : Exception(message);
+namespace MyBookShelf.Mcp;
 
 /// <summary>
-/// Thin HTTP client over the MyBookShelf REST API (/api/books). The MCP server has no database
-/// access of its own: every tool goes through the API, so validation and storage stay in one place.
+/// Thin HTTP client over the MyBookShelf REST API (/api/books). The MCP servers have no database
+/// access of their own: every tool goes through the API, so validation and storage stay in one place.
 /// </summary>
 public sealed class BookshelfApiClient
 {

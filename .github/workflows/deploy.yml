@@ -24,8 +24,10 @@ concurrency:
 
 env:
   APP_NAME: ca-mybookshelf-dev
+  MCP_APP_NAME: ca-mybookshelf-mcp
   RESOURCE_GROUP: rg-mybookshelf-dev
   IMAGE: blazejs/mybookshelf_ui
+  MCP_IMAGE: blazejs/mybookshelf_mcp
 
 jobs:
   deploy:
@@ -90,3 +92,57 @@ jobs:
             exit 1
           fi
           echo "Smoke test passed: /health/ready and /api/books both returned 200."
+
+      - name: Update the MCP container image
+        run: |
+          set -euo pipefail
+          az containerapp update \
+            --name "$MCP_APP_NAME" \
+            --resource-group "$RESOURCE_GROUP" \
+            --container-name mcp \
+            --image "$MCP_IMAGE:${{ inputs.image_tag }}"
+
+      - name: Wait for the new MCP revision to be ready
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            latest=$(az containerapp show --name "$MCP_APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.latestRevisionName" -o tsv)
+            ready=$(az containerapp show --name "$MCP_APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.latestReadyRevisionName" -o tsv)
+            if [ "$latest" = "$ready" ]; then
+              echo "Revision $latest is ready."
+              exit 0
+            fi
+            echo "Attempt ${attempt}: waiting for MCP revision $latest to become ready (current ready revision: $ready)."
+            sleep 5
+          done
+          echo "The new MCP revision did not become ready within 300 seconds."
+          exit 1
+
+      - name: Smoke test the deployed MCP server
+        run: |
+          set -euo pipefail
+          fqdn=$(az containerapp show --name "$MCP_APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.configuration.ingress.fqdn" -o tsv)
+          url="https://$fqdn"
+          echo "MCP server URL: $url/mcp"
+          for attempt in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$url/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "MCP server is ready after ${attempt} attempt(s): $url"
+              break
+            fi
+            echo "Attempt ${attempt}: /health returned ${code}, retrying in 5 seconds."
+            sleep 5
+          done
+          if [ "$code" != "200" ]; then
+            echo "MCP server did not become ready within 300 seconds: $url"
+            exit 1
+          fi
+          response=$(curl -s --max-time 30 -X POST "$url/mcp" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json, text/event-stream" \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' || true)
+          if ! printf '%s' "$response" | grep -q '"name":"list_books"'; then
+            echo "Smoke test failed: tools/list did not list list_books. Response: $response"
+            exit 1
+          fi
+          echo "Smoke test passed: /health returned 200 and /mcp tools/list returned the book tools."

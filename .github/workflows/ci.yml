@@ -22,7 +22,7 @@ jobs:
       - name: Install .NET SDK
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "8.0.x"
+          dotnet-version: "10.0.x"
           cache: true
           cache-dependency-path: "**/*.csproj"
       - name: Restore NuGet packages
@@ -39,5 +39,7 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-      - name: Build image
+      - name: Build web image
         run: docker build --tag mybookshelf-ui:ci MyBookShelf/WebUI
+      - name: Build MCP image
+        run: docker build --file MyBookShelf/McpServer.Http/Dockerfile --tag mybookshelf-mcp:ci MyBookShelf

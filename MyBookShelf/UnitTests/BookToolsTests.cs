@@ -1,9 +1,9 @@
 using System.Net;
 using System.Text.Json;
 using ModelContextProtocol;
-using MyBookShelf.McpServer;
-using MyBookShelf.McpServer.Models;
-using MyBookShelf.McpServer.Tools;
+using MyBookShelf.Mcp;
+using MyBookShelf.Mcp.Models;
+using MyBookShelf.Mcp.Tools;
 
 namespace MyBookShelf.UnitTests;
 
