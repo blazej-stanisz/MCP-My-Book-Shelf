@@ -15,7 +15,7 @@ start.
 | Application | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io |
 | MyShelf | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/myshelf |
 | Swagger UI | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/swagger |
-| MCP guide | https://ca-mybookshelf-mcp.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io |
+| MCP guide | https://ca-mybookshelf-dev.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/mcp |
 | MCP endpoint | https://ca-mybookshelf-mcp.ashywave-e3fe58ca.polandcentral.azurecontainerapps.io/mcp |
 
 The app and its PostgreSQL run as two containers of one Azure Container App in Poland Central; the
@@ -30,7 +30,7 @@ request after idle takes a few seconds and the shelf starts again from the nine 
 - REST API over the same data: list, read, create, update, delete
 - Swagger UI with the API documentation
 - MCP servers for AI clients: a stdio host for local tools and a standalone Streamable HTTP server
-  with a setup page at `/` and the endpoint at `/mcp`
+  at `/mcp`; the MCP page in the main menu lists the endpoint, client configuration and code samples
 - Start books inserted automatically whenever the database is empty
 - Health checks for liveness and readiness
 - Unit tests
@@ -61,7 +61,7 @@ docker compose up -d --build
 | Web app | http://localhost:8080 |
 | MyShelf | http://localhost:8080/myshelf |
 | Swagger UI | http://localhost:8080/swagger |
-| MCP guide | http://localhost:8081 |
+| MCP page | http://localhost:8080/mcp |
 | MCP endpoint | http://localhost:8081/mcp |
 | Readiness check | http://localhost:8080/health/ready |
 | PostgreSQL | localhost:5432, database `bookshelf`, user `app` |
@@ -93,7 +93,7 @@ The ISBN of each book points to one Polish edition (publisher and year are liste
 dotnet test MyBookShelf/UnitTests/UnitTests.csproj
 ```
 
-The command runs from the repository root and executes 73 test cases. They need no database and no
+The command runs from the repository root and executes 75 test cases. They need no database and no
 network.
 
 ## API
@@ -143,22 +143,23 @@ message.
 
 ### HTTP server
 
-`MyBookShelf/McpServer.Http` serves a setup page at `/` (client configuration for Hermes, VS Code,
-Cursor and Claude Code, plus code examples in Python, TypeScript, C# and curl) and the stateless MCP
-endpoint at `POST /mcp`. Requests are JSON-RPC and the answers come in the Streamable HTTP frame
-(`text/event-stream`, `event: message`). The page builds the endpoint address from the current
-request, so it always shows the address the reader is using, and `/health` answers the container
-probe. No authentication, like the REST API.
+`MyBookShelf/McpServer.Http` is a small standalone ASP.NET Core app that serves only two routes:
+the stateless MCP endpoint at `POST /mcp` (JSON-RPC; answers come in the Streamable HTTP frame,
+`text/event-stream` with `event: message`) and `GET /health` for the container probe. No
+authentication, like the REST API.
 
-The local compose stack starts it next to the web app, with `BOOKSHELF_API_URL=http://app:8080`, so on
-the local setup page the API address is the internal compose name:
+The setup guide is a page of the web app at `/mcp`, linked as **MCP** in the main menu. It shows the
+endpoint, client configuration for Hermes, VS Code, Cursor and Claude Code, and code examples in
+Python, TypeScript, C# and curl, filled in with this deployment's addresses. The endpoint is built
+from `Mcp:BaseUrl` (`Mcp__BaseUrl` in the environment): `appsettings.json` points at the local
+compose service `http://localhost:8081`, and the CD workflow sets it to the MCP Container App FQDN,
+so the page always shows the address a client should use. The API address on the page is built from
+the current request.
 
-| What | Address |
-|---|---|
-| MCP guide page | http://localhost:8081 |
-| MCP endpoint | http://localhost:8081/mcp |
-
-The image is built from the `MyBookShelf` context, because the server needs the shared `Mcp` library:
+The local compose stack starts the MCP server next to the web app with
+`BOOKSHELF_API_URL=http://app:8080`; the browser reaches the endpoint at
+`http://localhost:8081/mcp`. The image is built from the `MyBookShelf` context, because the server
+needs the shared `Mcp` library:
 `docker build --file MyBookShelf/McpServer.Http/Dockerfile MyBookShelf`. From source:
 `dotnet run --project MyBookShelf/McpServer.Http`.
 
@@ -221,10 +222,11 @@ Every push to `main` deploys automatically. The `CD` workflow (`.github/workflow
 CI workflow, builds both images (`mybookshelf_ui` and `mybookshelf_mcp`), pushes them to Docker Hub
 tagged with the first 12 characters of the commit SHA and `latest`, and then calls
 `.github/workflows/deploy.yml`. That workflow logs in to Azure with OIDC (no Azure credentials are
-stored in GitHub), updates the `web` and `mcp` containers to the new tag, waits for both revisions to
-become ready, smoke tests `/health/ready` and `/api/books` on the web app and `/health` plus a
-`tools/list` call on `/mcp` of the MCP server. The `Deploy` workflow can also be started by hand with
-an existing image tag.
+stored in GitHub), updates the `web` and `mcp` containers to the new tag (and sets `Mcp__BaseUrl` on
+the `web` container from the MCP app FQDN), waits for both revisions to become ready, smoke tests
+`/health/ready`, `/api/books` and the `/mcp` guide page on the web app plus `/health` and a
+`tools/list` call on `/mcp` of the MCP server. The `Deploy` workflow can also be started by hand
+with an existing image tag.
 
 | Kind | Name | Used for |
 |---|---|---|

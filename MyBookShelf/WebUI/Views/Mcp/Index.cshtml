@@ -1,16 +1,16 @@
-@page
-@model IndexModel
+@model McpPageViewModel
 @{
-    ViewData["Title"] = "MCP server";
+    ViewData["Title"] = "MCP";
 }
 
 <div class="mb-4">
     <h1 class="mb-1">MCP server</h1>
     <p class="lead mb-0">
-        This is the Model Context Protocol server of MyBookShelf. It exposes the book shelf over
-        Streamable HTTP, so an AI client that can reach this site can list, read, add, update and
-        delete books. The server stores nothing itself: every tool calls the MyBookShelf REST API at
-        <code>@Model.ApiUrl</code>, with the same validation as the API.
+        MyBookShelf exposes its book shelf to AI clients through a Model Context Protocol server that
+        runs as a separate container app. It speaks Streamable HTTP, so an AI client that can reach
+        the endpoint below can list, read, add, update and delete books. The MCP server stores nothing
+        itself: every tool calls the MyBookShelf REST API at <code>@Model.ApiUrl</code>, with the same
+        validation as the API.
     </p>
 </div>
 
@@ -20,8 +20,8 @@
     <pre><code id="mcp-endpoint">@Model.EndpointUrl</code></pre>
 </div>
 <p class="text-muted small mb-4">
-    Transport: Streamable HTTP, stateless. No authentication, the same as the REST API. The app and
-    the API scale to zero, so the first request after a pause can take around 30 seconds.
+    Transport: Streamable HTTP, stateless. No authentication, the same as the REST API. Both apps
+    scale to zero, so the first request after a pause can take around 30 seconds.
 </p>
 
 <h2 class="h4">Tools</h2>

@@ -45,11 +45,13 @@ jobs:
       - name: Update the web container image
         run: |
           set -euo pipefail
+          mcp_fqdn=$(az containerapp show --name "$MCP_APP_NAME" --resource-group "$RESOURCE_GROUP" --query "properties.configuration.ingress.fqdn" -o tsv)
           az containerapp update \
             --name "$APP_NAME" \
             --resource-group "$RESOURCE_GROUP" \
             --container-name web \
-            --image "$IMAGE:${{ inputs.image_tag }}"
+            --image "$IMAGE:${{ inputs.image_tag }}" \
+            --set-env-vars "Mcp__BaseUrl=https://$mcp_fqdn"
 
       - name: Wait for the new revision to be ready
         run: |
@@ -91,7 +93,12 @@ jobs:
             echo "Smoke test failed: /api/books returned $books_code."
             exit 1
           fi
-          echo "Smoke test passed: /health/ready and /api/books both returned 200."
+          page_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url/mcp" || true)
+          if [ "$page_code" != "200" ]; then
+            echo "Smoke test failed: /mcp returned $page_code."
+            exit 1
+          fi
+          echo "Smoke test passed: /health/ready, /api/books and /mcp all returned 200."
 
       - name: Update the MCP container image
         run: |
